@@ -11,13 +11,10 @@ public class HelloController {
     @GetMapping("/")
     public String hello() {
         return "Hello, World! from Spring Boot on Docker Swarm";
-<<<<<<< HEAD
-=======
     }
 
     @GetMapping("/health")
     public Map<String, String> health() {
         return Map.of("status", "UP");
->>>>>>> develop
     }
 }
