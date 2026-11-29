@@ -8,6 +8,6 @@ public class HelloController {
 
     @GetMapping("/")
     public String hello() {
-        return "Hello, World! from Spring Boot on Docker Swarm (test)";
+        return "Hello, World! from Spring Boot on Docker Swarm";
     }
 }
