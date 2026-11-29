@@ -1,0 +1,18 @@
+# Deploy on the Swarm leader:
+#   IMAGE=ghcr.io/chandadev007/final_devops_l1:<tag> \
+#   docker stack deploy -c docker-compose.yml --with-registry-auth demo
+services:
+  demo-spring:
+    image: ${IMAGE:-ghcr.io/chandadev007/final_devops_l1:latest}
+    ports:
+      - "8080:8080"
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+      update_config:
+        parallelism: 1
+        order: stop-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
