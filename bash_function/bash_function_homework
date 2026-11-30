@@ -1,0 +1,500 @@
+# Homework
+# 1. Write a Shell Function to output a specified directory’s size.
+#!/bin/bash
+get_directory_size() {
+    local dir="${1:-}"
+
+    if [ -z "$dir" ]; then
+        read -p "Enter directory path: " dir
+    fi
+
+    if [ -d "$dir" ]; then
+        echo "Calculating size for '$dir'..."
+        du -sh "$dir"
+    else
+        echo "Error: Directory '$dir' does not exist."
+        return 1
+    fi
+}
+
+get_directory_size "$@"
+
+# 2. Write a Shell Bash Function to evaluate the status of a file/directory.
+#!/bin/bash
+evaluate_status() {
+    local target="${1:-}"
+
+    if [ -z "$target" ]; then
+        read -p "Enter file or directory path: " target
+    fi
+
+    if [ ! -e "$target" ]; then
+        echo "Status: '$target' does not exist."
+        return 1
+    fi
+
+    echo "=== Status Evaluation for '$target' ==="
+
+    if [ -f "$target" ]; then
+        echo "Type: Regular File"
+    elif [ -d "$target" ]; then
+        echo "Type: Directory"
+    elif [ -L "$target" ]; then
+        echo "Type: Symbolic Link"
+    else
+        echo "Type: Other"
+    fi
+
+    echo "Permissions:"
+    [ -r "$target" ] && echo " - Readable: Yes" || echo " - Readable: No"
+    [ -w "$target" ] && echo " - Writable: Yes" || echo " - Writable: No"
+    [ -x "$target" ] && echo " - Executable: Yes" || echo " - Executable: No"
+
+    echo "Size: $(du -sh "$target" 2>/dev/null | cut -f1)"
+    echo "Details:"
+    ls -ld "$target"
+}
+
+evaluate_status "$@"
+
+# 3. Write a Shell Bash Function to report server-related information
+#!/bin/bash
+report_server_info() {
+    echo "=========================================="
+    echo "         SERVER INFORMATION REPORT        "
+    echo "=========================================="
+    echo "Hostname:          $(hostname)"
+    echo "Current User:      $(whoami)"
+    echo "OS / Kernel:       $(uname -s) $(uname -r)"
+    if [ -f /etc/os-release ]; then
+        . /etc/os-release
+        echo "Distribution:      $PRETTY_NAME"
+    fi
+    echo "System Uptime:     $(uptime -p 2>/dev/null || uptime)"
+    echo "Current Date/Time: $(date)"
+    echo "Architecture:      $(uname -m)"
+    echo "IP Address(es):    $(hostname -I 2>/dev/null || ip route get 1 2>/dev/null | awk '{print $7}')"
+    echo "=========================================="
+}
+
+report_server_info
+
+# 4. Write a Shell Bash Function to report if CPU usage exceeds the threshold
+#!/bin/bash
+check_cpu_usage() {
+    local threshold="${1:-80}"
+
+    local cpu_idle
+    cpu_idle=$(top -bn1 2>/dev/null | grep "Cpu(s)" | sed "s/.*, *\([0-9.]*\)%* id.*/\1/" | awk '{print int($1)}')
+
+    local cpu_usage
+    if [ -n "$cpu_idle" ]; then
+        cpu_usage=$((100 - cpu_idle))
+    else
+        cpu_usage=$(awk '{u=$2+$4; t=$2+$4+$5; if (NR==1){u1=u; t1=t;} else print int(($2+$4-u1)*100/($2+$4+$5-t1))}' <(grep 'cpu ' /proc/stat) <(sleep 1; grep 'cpu ' /proc/stat))
+    fi
+
+    echo "Current CPU Usage: ${cpu_usage}% (Threshold: ${threshold}%)"
+    if [ "$cpu_usage" -gt "$threshold" ]; then
+        echo "ALERT: CPU usage (${cpu_usage}%) has EXCEEDED the threshold of ${threshold}%!"
+        return 1
+    else
+        echo "STATUS: CPU usage is normal (under ${threshold}%)."
+        return 0
+    fi
+}
+
+check_cpu_usage "$@"
+
+# 5. Write a Shell Bash Function to check if the disk space crosses the limit
+#!/bin/bash
+check_disk_space() {
+    local limit="${1:-80}"
+
+    echo "=== Checking Disk Space (Threshold: ${limit}%) ==="
+    df -H | grep -vE '^Filesystem|tmpfs|cdrom|none' | awk '{ print $5 " " $1 " " $6 }' | while read -r output; do
+        local usage partition mountpoint
+        usage=$(echo "$output" | awk '{print $1}' | cut -d'%' -f1)
+        partition=$(echo "$output" | awk '{print $2}')
+        mountpoint=$(echo "$output" | awk '{print $3}')
+
+        if [ "$usage" -ge "$limit" ]; then
+            echo "ALERT: Partition '$partition' ($mountpoint) is at ${usage}% - EXCEEDS limit of ${limit}%!"
+        else
+            echo "OK: Partition '$partition' ($mountpoint) is at ${usage}%."
+        fi
+    done
+}
+
+check_disk_space "$@"
+
+# 6. Write a Shell Bash Function to gather information related to the server
+#!/bin/bash
+gather_server_info() {
+    echo "=========================================="
+    echo "          SERVER SYSTEM OVERVIEW          "
+    echo "=========================================="
+    echo "--- System & Kernel ---"
+    echo "Host:         $(hostname)"
+    echo "Kernel:       $(uname -r)"
+    echo "Uptime:       $(uptime -p 2>/dev/null || uptime)"
+    echo ""
+    echo "--- CPU Specifications ---"
+    echo "Model:        $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^[ \t]*//')"
+    echo "Cores:        $(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo)"
+    echo ""
+    echo "--- Memory Statistics ---"
+    free -h 2>/dev/null || grep -E 'MemTotal|MemFree' /proc/meminfo
+    echo ""
+    echo "--- Disk Usage ---"
+    df -h -x tmpfs -x devtmpfs 2>/dev/null || df -h
+    echo ""
+    echo "--- Logged-in Users ---"
+    who
+    echo ""
+    echo "--- Network Interfaces ---"
+    ip -brief addr 2>/dev/null || ifconfig -a 2>/dev/null || ip addr show
+    echo "=========================================="
+}
+
+gather_server_info
+
+# 7. Write a Shell Bash Function to backup a local file into a remote server
+#!/bin/bash
+backup_to_remote() {
+    local source="${1:-}"
+    local remote_user="${2:-}"
+    local remote_host="${3:-}"
+    local remote_dir="${4:-/backup/}"
+
+    if [ -z "$source" ]; then
+        read -p "Enter local file or directory to backup: " source
+        read -p "Enter remote username: " remote_user
+        read -p "Enter remote host / IP: " remote_host
+        read -p "Enter destination path on remote server: " remote_dir
+    fi
+
+    if [ ! -e "$source" ]; then
+        echo "Error: Local path '$source' does not exist."
+        return 1
+    fi
+
+    echo "Backing up '$source' to '${remote_user}@${remote_host}:${remote_dir}'..."
+
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -avz -e ssh "$source" "${remote_user}@${remote_host}:${remote_dir}"
+    else
+        scp -r "$source" "${remote_user}@${remote_host}:${remote_dir}"
+    fi
+
+    if [ $? -eq 0 ]; then
+        echo "Backup completed successfully!"
+        return 0
+    else
+        echo "Backup failed. Please check network connection and SSH credentials."
+        return 1
+    fi
+}
+
+backup_to_remote "$@"
+
+# 8. Write a Shell Bash Function to show hardware information for systems Linux
+#!/bin/bash
+show_hardware_info() {
+    echo "=========================================="
+    echo "         LINUX HARDWARE INFORMATION       "
+    echo "=========================================="
+
+    echo "[ CPU Architecture & Details ]"
+    if command -v lscpu >/dev/null 2>&1; then
+        lscpu | grep -E "Model name|Architecture|CPU\(s\)|Thread\(s\) per core|Socket\(s\)|CPU MHz"
+    else
+        grep -E "model name|cpu cores|vendor_id" /proc/cpuinfo | uniq
+    fi
+    echo ""
+
+    echo "[ RAM & Swap Details ]"
+    free -h
+    echo ""
+
+    echo "[ Storage Disks & Partitions ]"
+    if command -v lsblk >/dev/null 2>&1; then
+        lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+    else
+        fdisk -l 2>/dev/null | grep "Disk /dev"
+    fi
+    echo ""
+
+    echo "[ PCI Devices (First 10) ]"
+    if command -v lspci >/dev/null 2>&1; then
+        lspci | head -n 10
+    else
+        echo "lspci command not installed."
+    fi
+    echo ""
+
+    echo "[ USB Devices ]"
+    if command -v lsusb >/dev/null 2>&1; then
+        lsusb
+    else
+        echo "lsusb command not installed."
+    fi
+    echo "=========================================="
+}
+
+show_hardware_info
+
+# 9. Write a Shell Bash Function to show the CPU temperature
+#!/bin/bash
+show_cpu_temperature() {
+    echo "=== CPU Temperature Monitor ==="
+
+    if command -v sensors >/dev/null 2>&1; then
+        sensors | grep -iE 'core|cpu|temp'
+        return 0
+    fi
+
+    local found=0
+    if [ -d /sys/class/thermal ]; then
+        for zone in /sys/class/thermal/thermal_zone*; do
+            if [ -f "$zone/temp" ]; then
+                local type raw_temp temp_c
+                type=$(cat "$zone/type" 2>/dev/null || echo "Zone")
+                raw_temp=$(cat "$zone/temp" 2>/dev/null)
+                if [ -n "$raw_temp" ] && [ "$raw_temp" -gt 0 ]; then
+                    temp_c=$(awk "BEGIN {printf \"%.1f\", $raw_temp / 1000}")
+                    echo "$type: ${temp_c} °C"
+                    found=1
+                fi
+            fi
+        done
+    fi
+
+    if [ $found -eq 0 ]; then
+        echo "Warning: No temperature sensors detected (install lm-sensors or run on physical Linux hardware)."
+    fi
+}
+
+show_cpu_temperature
+
+# 10. Write a Shell Bash Function to check if a number input from standard input is odd or even
+#!/bin/bash
+check_odd_even() {
+    local num="${1:-}"
+
+    if [ -z "$num" ]; then
+        read -p "Enter an integer: " num
+    fi
+
+    if ! [[ "$num" =~ ^-?[0-9]+$ ]]; then
+        echo "Error: '$num' is not a valid integer."
+        return 1
+    fi
+
+    if [ $((num % 2)) -eq 0 ]; then
+        echo "Result: $num is EVEN."
+    else
+        echo "Result: $num is ODD."
+    fi
+}
+
+check_odd_even "$@"
+
+# 11. Write a Shell Bash Function to check if a provided number is Armstrong or not
+#!/bin/bash
+check_armstrong() {
+    local num="${1:-}"
+
+    if [ -z "$num" ]; then
+        read -p "Enter a number: " num
+    fi
+
+    if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+        echo "Error: Please enter a valid positive integer."
+        return 1
+    fi
+
+    local len=${#num}
+    local sum=0
+    local temp=$num
+
+    while [ "$temp" -gt 0 ]; do
+        local digit=$((temp % 10))
+        sum=$((sum + digit ** len))
+        temp=$((temp / 10))
+    done
+
+    if [ "$sum" -eq "$num" ]; then
+        echo "Result: $num is an Armstrong number."
+        return 0
+    else
+        echo "Result: $num is NOT an Armstrong number (sum of digits^$len is $sum)."
+        return 1
+    fi
+}
+
+check_armstrong "$@"
+
+# 12. Write a Shell Bash Function to check if a number is prime or not
+#!/bin/bash
+check_prime() {
+    local num="${1:-}"
+
+    if [ -z "$num" ]; then
+        read -p "Enter an integer: " num
+    fi
+
+    if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+        echo "Error: Please enter a positive integer."
+        return 1
+    fi
+
+    if [ "$num" -le 1 ]; then
+        echo "Result: $num is NOT a prime number (prime numbers are integers greater than 1)."
+        return 0
+    fi
+
+    local is_prime=1
+    for ((i = 2; i * i <= num; i++)); do
+        if [ $((num % i)) -eq 0 ]; then
+            is_prime=0
+            break
+        fi
+    done
+
+    if [ "$is_prime" -eq 1 ]; then
+        echo "Result: $num is a PRIME number."
+        return 0
+    else
+        echo "Result: $num is NOT a prime number (divisible by $i)."
+        return 1
+    fi
+}
+
+check_prime "$@"
+
+# 13. Write a Shell Bash Function to convert Decimal Numbers to Binary
+#!/bin/bash
+decimal_to_binary() {
+    local num="${1:-}"
+
+    if [ -z "$num" ]; then
+        read -p "Enter a non-negative decimal number: " num
+    fi
+
+    if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+        echo "Error: Please enter a valid non-negative integer."
+        return 1
+    fi
+
+    if [ "$num" -eq 0 ]; then
+        echo "Decimal: 0 -> Binary: 0"
+        return 0
+    fi
+
+    local binary=""
+    local temp=$num
+
+    while [ "$temp" -gt 0 ]; do
+        local rem=$((temp % 2))
+        binary="${rem}${binary}"
+        temp=$((temp / 2))
+    done
+
+    echo "Decimal: $num -> Binary: $binary"
+}
+
+decimal_to_binary "$@"
+
+# 14. Write a Shell Bash Function to Get the location of an IP address.
+#!/bin/bash
+get_ip_location() {
+    local ip="${1:-}"
+
+    if [ -z "$ip" ]; then
+        read -p "Enter IP address (press Enter for current public IP): " ip
+    fi
+
+    echo "Querying location for IP: ${ip:-Current Machine}..."
+    local url="http://ip-api.com/json/${ip}"
+
+    local response
+    response=$(curl -s "$url")
+
+    if [ -z "$response" ]; then
+        echo "Error: Unable to connect to geolocation service."
+        return 1
+    fi
+
+    local status
+    status=$(echo "$response" | grep -o '"status":"[^"]*' | cut -d'"' -f4)
+
+    if [ "$status" = "fail" ]; then
+        local msg
+        msg=$(echo "$response" | grep -o '"message":"[^"]*' | cut -d'"' -f4)
+        echo "Failed to retrieve location: $msg"
+        return 1
+    fi
+
+    echo "----------------------------------------"
+    echo "IP:           $(echo "$response" | grep -o '"query":"[^"]*' | cut -d'"' -f4)"
+    echo "Country:      $(echo "$response" | grep -o '"country":"[^"]*' | cut -d'"' -f4)"
+    echo "Region:       $(echo "$response" | grep -o '"regionName":"[^"]*' | cut -d'"' -f4)"
+    echo "City:         $(echo "$response" | grep -o '"city":"[^"]*' | cut -d'"' -f4)"
+    echo "ZIP:          $(echo "$response" | grep -o '"zip":"[^"]*' | cut -d'"' -f4)"
+    echo "Timezone:     $(echo "$response" | grep -o '"timezone":"[^"]*' | cut -d'"' -f4)"
+    echo "ISP:          $(echo "$response" | grep -o '"isp":"[^"]*' | cut -d'"' -f4)"
+    echo "Coordinates:  $(echo "$response" | grep -o '"lat":[^,]*' | cut -d: -f2), $(echo "$response" | grep -o '"lon":[^,]*' | cut -d: -f2)"
+    echo "----------------------------------------"
+}
+
+get_ip_location "$@"
+
+# 15. Write a Shell Bash Function to archive a path into a file and encrypt the file
+#!/bin/bash
+archive_and_encrypt() {
+    local target="${1:-}"
+    local archive_name="${2:-backup_$(date +%Y%m%d_%H%M%S).tar.gz}"
+
+    if [ -z "$target" ]; then
+        read -p "Enter path to archive (file or directory): " target
+    fi
+
+    if [ ! -e "$target" ]; then
+        echo "Error: Target path '$target' does not exist."
+        return 1
+    fi
+
+    echo "Step 1: Compressing '$target' into '$archive_name'..."
+    tar -czf "$archive_name" "$target"
+
+    if [ $? -ne 0 ]; then
+        echo "Error: Compression failed."
+        return 1
+    fi
+
+    echo "Step 2: Encrypting '$archive_name'..."
+    if command -v gpg >/dev/null 2>&1; then
+        gpg --symmetric --cipher-algo AES256 "$archive_name"
+        if [ $? -eq 0 ]; then
+            rm -f "$archive_name"
+            echo "Success: Encrypted file created at '${archive_name}.gpg' (plain archive removed)."
+        else
+            echo "Error: GPG encryption failed."
+            return 1
+        fi
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl enc -aes-256-cbc -salt -pbkdf2 -in "$archive_name" -out "${archive_name}.enc"
+        if [ $? -eq 0 ]; then
+            rm -f "$archive_name"
+            echo "Success: Encrypted file created at '${archive_name}.enc' (plain archive removed)."
+        else
+            echo "Error: OpenSSL encryption failed."
+            return 1
+        fi
+    else
+        echo "Warning: Neither gpg nor openssl found. Archive saved unencrypted as '$archive_name'."
+    fi
+}
+
+archive_and_encrypt "$@"
