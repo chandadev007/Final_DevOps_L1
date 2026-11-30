@@ -1,0 +1,430 @@
+# 1. Write a Shell Script to output a specified directory’s size.
+#!/bin/bash
+DIR="${1:-}"
+
+if [ -z "$DIR" ]; then
+    read -p "Enter directory path: " DIR
+fi
+
+if [ -d "$DIR" ]; then
+    echo "Calculating size for '$DIR'..."
+    du -sh "$DIR"
+else
+    echo "Error: Directory '$DIR' does not exist."
+    exit 1
+fi
+
+# 2. Write a Shell Bash Script to evaluate the status of a file/directory.
+#!/bin/bash
+TARGET="${1:-}"
+
+if [ -z "$TARGET" ]; then
+    read -p "Enter file or directory path: " TARGET
+fi
+
+if [ ! -e "$TARGET" ]; then
+    echo "Status: '$TARGET' does not exist."
+    exit 1
+fi
+
+echo "=== Status Evaluation for '$TARGET' ==="
+
+# Check file type
+if [ -f "$TARGET" ]; then
+    echo "Type: Regular File"
+elif [ -d "$TARGET" ]; then
+    echo "Type: Directory"
+elif [ -L "$TARGET" ]; then
+    echo "Type: Symbolic Link"
+else
+    echo "Type: Other"
+fi
+
+# Check permissions
+echo "Permissions:"
+[ -r "$TARGET" ] && echo " - Readable: Yes" || echo " - Readable: No"
+[ -w "$TARGET" ] && echo " - Writable: Yes" || echo " - Writable: No"
+[ -x "$TARGET" ] && echo " - Executable: Yes" || echo " - Executable: No"
+
+# Size & Detailed attributes
+echo "Size: $(du -sh "$TARGET" 2>/dev/null | cut -f1)"
+echo "Details:"
+ls -ld "$TARGET"
+
+# 3. Write a Shell Bash Script to report server-related information
+#!/bin/bash
+echo "=========================================="
+echo "         SERVER INFORMATION REPORT        "
+echo "=========================================="
+echo "Hostname:          $(hostname)"
+echo "Current User:      $(whoami)"
+echo "OS / Kernel:       $(uname -s) $(uname -r)"
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    echo "Distribution:      $PRETTY_NAME"
+fi
+echo "System Uptime:     $(uptime -p 2>/dev/null || uptime)"
+echo "Current Date/Time: $(date)"
+echo "Architecture:      $(uname -m)"
+echo "IP Address(es):    $(hostname -I 2>/dev/null || ip route get 1 2>/dev/null | awk '{print $7}')"
+echo "=========================================="
+
+# 4. Write a Shell Bash Script to report if CPU usage exceeds the threshold
+#!/bin/bash
+THRESHOLD="${1:-80}"
+
+# Calculate CPU idle percentage and deduce usage
+CPU_IDLE=$(top -bn1 2>/dev/null | grep "Cpu(s)" | sed "s/.*, *\([0-9.]*\)%* id.*/\1/" | awk '{print int($1)}')
+
+if [ -n "$CPU_IDLE" ]; then
+    CPU_USAGE=$((100 - CPU_IDLE))
+else
+    # Fallback using /proc/stat
+    CPU_USAGE=$(awk '{u=$2+$4; t=$2+$4+$5; if (NR==1){u1=u; t1=t;} else print int(($2+$4-u1)*100/($2+$4+$5-t1))}' <(grep 'cpu ' /proc/stat) <(sleep 1; grep 'cpu ' /proc/stat))
+fi
+
+echo "Current CPU Usage: ${CPU_USAGE}% (Threshold: ${THRESHOLD}%)"
+if [ "$CPU_USAGE" -gt "$THRESHOLD" ]; then
+    echo "ALERT: CPU usage (${CPU_USAGE}%) has EXCEEDED the threshold of ${THRESHOLD}%!"
+else
+    echo "STATUS: CPU usage is normal (under ${THRESHOLD}%)."
+fi
+
+# 5. Write a Shell Bash Script to check if the disk space crosses the limit
+#!/bin/bash
+LIMIT="${1:-80}"
+
+echo "=== Checking Disk Space (Threshold: ${LIMIT}%) ==="
+df -H | grep -vE '^Filesystem|tmpfs|cdrom|none' | awk '{ print $5 " " $1 " " $6 }' | while read -r output; do
+    usage=$(echo "$output" | awk '{print $1}' | cut -d'%' -f1)
+    partition=$(echo "$output" | awk '{print $2}')
+    mountpoint=$(echo "$output" | awk '{print $3}')
+    
+    if [ "$usage" -ge "$LIMIT" ]; then
+        echo "ALERT: Partition '$partition' ($mountpoint) is at ${usage}% - EXCEEDS limit of ${LIMIT}%!"
+    else
+        echo "OK: Partition '$partition' ($mountpoint) is at ${usage}%."
+    fi
+done
+
+# 6. Write a Shell Bash Script to gather information related to the server
+#!/bin/bash
+echo "=========================================="
+echo "          SERVER SYSTEM OVERVIEW          "
+echo "=========================================="
+echo "--- System & Kernel ---"
+echo "Host:         $(hostname)"
+echo "Kernel:       $(uname -r)"
+echo "Uptime:       $(uptime -p 2>/dev/null || uptime)"
+echo ""
+echo "--- CPU Specifications ---"
+echo "Model:        $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^[ \t]*//')"
+echo "Cores:        $(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo)"
+echo ""
+echo "--- Memory Statistics ---"
+free -h 2>/dev/null || grep -E 'MemTotal|MemFree' /proc/meminfo
+echo ""
+echo "--- Disk Usage ---"
+df -h -x tmpfs -x devtmpfs 2>/dev/null || df -h
+echo ""
+echo "--- Logged-in Users ---"
+who
+echo ""
+echo "--- Network Interfaces ---"
+ip -brief addr 2>/dev/null || ifconfig -a 2>/dev/null || ip addr show
+echo "=========================================="
+
+# 7. Write a Shell Bash Script to backup a local file into a remote server
+#!/bin/bash
+SOURCE="${1:-}"
+REMOTE_USER="${2:-}"
+REMOTE_HOST="${3:-}"
+REMOTE_DIR="${4:-/backup/}"
+
+if [ -z "$SOURCE" ]; then
+    read -p "Enter local file or directory to backup: " SOURCE
+    read -p "Enter remote username: " REMOTE_USER
+    read -p "Enter remote host / IP: " REMOTE_HOST
+    read -p "Enter destination path on remote server: " REMOTE_DIR
+fi
+
+if [ ! -e "$SOURCE" ]; then
+    echo "Error: Local path '$SOURCE' does not exist."
+    exit 1
+fi
+
+echo "Backing up '$SOURCE' to '${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR}'..."
+
+if command -v rsync >/dev/null 2>&1; then
+    rsync -avz -e ssh "$SOURCE" "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR}"
+else
+    scp -r "$SOURCE" "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DIR}"
+fi
+
+if [ $? -eq 0 ]; then
+    echo "Backup completed successfully!"
+else
+    echo "Backup failed. Please check network connection and SSH credentials."
+    exit 1
+fi
+
+# 8. Write a Shell Bash Script to show hardware information for systems Linux
+#!/bin/bash
+echo "=========================================="
+echo "         LINUX HARDWARE INFORMATION       "
+echo "=========================================="
+
+echo "[ CPU Architecture & Details ]"
+if command -v lscpu >/dev/null 2>&1; then
+    lscpu | grep -E "Model name|Architecture|CPU\(s\)|Thread\(s\) per core|Socket\(s\)|CPU MHz"
+else
+    grep -E "model name|cpu cores|vendor_id" /proc/cpuinfo | uniq
+fi
+echo ""
+
+echo "[ RAM & Swap Details ]"
+free -h
+echo ""
+
+echo "[ Storage Disks & Partitions ]"
+if command -v lsblk >/dev/null 2>&1; then
+    lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+else
+    fdisk -l 2>/dev/null | grep "Disk /dev"
+fi
+echo ""
+
+echo "[ PCI Devices (First 10) ]"
+if command -v lspci >/dev/null 2>&1; then
+    lspci | head -n 10
+else
+    echo "lspci command not installed."
+fi
+echo ""
+
+echo "[ USB Devices ]"
+if command -v lsusb >/dev/null 2>&1; then
+    lsusb
+else
+    echo "lsusb command not installed."
+fi
+echo "=========================================="
+
+# 9. Write a Shell Bash Script to show the CPU temperature
+#!/bin/bash
+echo "=== CPU Temperature Monitor ==="
+
+# Method 1: Using lm-sensors if available
+if command -v sensors >/dev/null 2>&1; then
+    sensors | grep -iE 'core|cpu|temp'
+    exit 0
+fi
+
+# Method 2: Reading directly from sysfs thermal zone
+found=0
+if [ -d /sys/class/thermal ]; then
+    for zone in /sys/class/thermal/thermal_zone*; do
+        if [ -f "$zone/temp" ]; then
+            type=$(cat "$zone/type" 2>/dev/null || echo "Zone")
+            raw_temp=$(cat "$zone/temp" 2>/dev/null)
+            if [ -n "$raw_temp" ] && [ "$raw_temp" -gt 0 ]; then
+                temp_c=$(awk "BEGIN {printf \"%.1f\", $raw_temp / 1000}")
+                echo "$type: ${temp_c} °C"
+                found=1
+            fi
+        fi
+    done
+fi
+
+if [ $found -eq 0 ]; then
+    echo "Warning: No temperature sensors detected (install lm-sensors or run on physical Linux hardware)."
+fi
+
+# 10. Write a Shell Bash Script to check if a number input from standard input is odd or even
+#!/bin/bash
+read -p "Enter an integer: " num
+
+# Validate input is an integer (positive or negative)
+if ! [[ "$num" =~ ^-?[0-9]+$ ]]; then
+    echo "Error: '$num' is not a valid integer."
+    exit 1
+fi
+
+if [ $((num % 2)) -eq 0 ]; then
+    echo "Result: $num is EVEN."
+else
+    echo "Result: $num is ODD."
+fi
+
+# 11. Write a Shell Bash Script to check if a provided number is Armstrong or not
+#!/bin/bash
+num="${1:-}"
+
+if [ -z "$num" ]; then
+    read -p "Enter a number: " num
+fi
+
+# Validate input is a non-negative integer
+if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+    echo "Error: Please enter a valid positive integer."
+    exit 1
+fi
+
+len=${#num}
+sum=0
+temp=$num
+
+while [ "$temp" -gt 0 ]; do
+    digit=$((temp % 10))
+    sum=$((sum + digit ** len))
+    temp=$((temp / 10))
+done
+
+if [ "$sum" -eq "$num" ]; then
+    echo "Result: $num is an Armstrong number."
+else
+    echo "Result: $num is NOT an Armstrong number (sum of digits^$len is $sum)."
+fi
+
+# 12. Write a Shell Bash Script to check if a number is prime or not
+#!/bin/bash
+num="${1:-}"
+
+if [ -z "$num" ]; then
+    read -p "Enter an integer: " num
+fi
+
+# Validate input is a positive integer
+if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+    echo "Error: Please enter a positive integer."
+    exit 1
+fi
+
+if [ "$num" -le 1 ]; then
+    echo "Result: $num is NOT a prime number (prime numbers are integers greater than 1)."
+    exit 0
+fi
+
+is_prime=1
+for ((i = 2; i * i <= num; i++)); do
+    if [ $((num % i)) -eq 0 ]; then
+        is_prime=0
+        break
+    fi
+done
+
+if [ "$is_prime" -eq 1 ]; then
+    echo "Result: $num is a PRIME number."
+else
+    echo "Result: $num is NOT a prime number (divisible by $i)."
+fi
+
+# 13. Write a Shell Bash Script to convert Decimal Numbers to Binary
+#!/bin/bash
+num="${1:-}"
+
+if [ -z "$num" ]; then
+    read -p "Enter a non-negative decimal number: " num
+fi
+
+if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+    echo "Error: Please enter a valid non-negative integer."
+    exit 1
+fi
+
+if [ "$num" -eq 0 ]; then
+    echo "Decimal: 0 -> Binary: 0"
+    exit 0
+fi
+
+binary=""
+temp=$num
+
+while [ "$temp" -gt 0 ]; do
+    rem=$((temp % 2))
+    binary="${rem}${binary}"
+    temp=$((temp / 2))
+done
+
+echo "Decimal: $num -> Binary: $binary"
+
+# 14. Write a Shell Bash Script to Get the location of an IP address.
+#!/bin/bash
+IP="${1:-}"
+
+if [ -z "$IP" ]; then
+    read -p "Enter IP address (press Enter for current public IP): " IP
+fi
+
+echo "Querying location for IP: ${IP:-Current Machine}..."
+URL="http://ip-api.com/json/${IP}"
+
+response=$(curl -s "$URL")
+
+if [ -z "$response" ]; then
+    echo "Error: Unable to connect to geolocation service."
+    exit 1
+fi
+
+status=$(echo "$response" | grep -o '"status":"[^"]*' | cut -d'"' -f4)
+
+if [ "$status" = "fail" ]; then
+    msg=$(echo "$response" | grep -o '"message":"[^"]*' | cut -d'"' -f4)
+    echo "Failed to retrieve location: $msg"
+    exit 1
+fi
+
+echo "----------------------------------------"
+echo "IP:           $(echo "$response" | grep -o '"query":"[^"]*' | cut -d'"' -f4)"
+echo "Country:      $(echo "$response" | grep -o '"country":"[^"]*' | cut -d'"' -f4)"
+echo "Region:       $(echo "$response" | grep -o '"regionName":"[^"]*' | cut -d'"' -f4)"
+echo "City:         $(echo "$response" | grep -o '"city":"[^"]*' | cut -d'"' -f4)"
+echo "ZIP:          $(echo "$response" | grep -o '"zip":"[^"]*' | cut -d'"' -f4)"
+echo "Timezone:     $(echo "$response" | grep -o '"timezone":"[^"]*' | cut -d'"' -f4)"
+echo "ISP:          $(echo "$response" | grep -o '"isp":"[^"]*' | cut -d'"' -f4)"
+echo "Coordinates:  $(echo "$response" | grep -o '"lat":[^,]*' | cut -d: -f2), $(echo "$response" | grep -o '"lon":[^,]*' | cut -d: -f2)"
+echo "----------------------------------------"
+
+# 15. Write a Shell Bash Script to archive a path into a file and encrypt the file
+#!/bin/bash
+TARGET="${1:-}"
+ARCHIVE_NAME="${2:-backup_$(date +%Y%m%d_%H%M%S).tar.gz}"
+
+if [ -z "$TARGET" ]; then
+    read -p "Enter path to archive (file or directory): " TARGET
+fi
+
+if [ ! -e "$TARGET" ]; then
+    echo "Error: Target path '$TARGET' does not exist."
+    exit 1
+fi
+
+echo "Step 1: Compressing '$TARGET' into '$ARCHIVE_NAME'..."
+tar -czf "$ARCHIVE_NAME" "$TARGET"
+
+if [ $? -ne 0 ]; then
+    echo "Error: Compression failed."
+    exit 1
+fi
+
+echo "Step 2: Encrypting '$ARCHIVE_NAME'..."
+# Encrypt using GPG symmetric encryption if available, otherwise OpenSSL
+if command -v gpg >/dev/null 2>&1; then
+    gpg --symmetric --cipher-algo AES256 "$ARCHIVE_NAME"
+    if [ $? -eq 0 ]; then
+        rm -f "$ARCHIVE_NAME"
+        echo "Success: Encrypted file created at '${ARCHIVE_NAME}.gpg' (plain archive removed)."
+    else
+        echo "Error: GPG encryption failed."
+    fi
+elif command -v openssl >/dev/null 2>&1; then
+    openssl enc -aes-256-cbc -salt -pbkdf2 -in "$ARCHIVE_NAME" -out "${ARCHIVE_NAME}.enc"
+    if [ $? -eq 0 ]; then
+        rm -f "$ARCHIVE_NAME"
+        echo "Success: Encrypted file created at '${ARCHIVE_NAME}.enc' (plain archive removed)."
+    else
+        echo "Error: OpenSSL encryption failed."
+    fi
+else
+    echo "Warning: Neither gpg nor openssl found. Archive saved unencrypted as '$ARCHIVE_NAME'."
+fi
