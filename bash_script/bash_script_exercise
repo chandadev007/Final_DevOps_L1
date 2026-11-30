@@ -1,0 +1,50 @@
+# I. Write a script to create folders: LAB2 to LAB12.
+#!/bin/bash
+i=2
+while [ $i -le 12 ]; do
+    mkdir -p "LAB$i"
+    i=$((i + 1))
+done# > > >
+
+# II. Modify the script above to rename folders: LAB02 to LAB012.
+#!/bin/bash
+i=2
+while [ $i -le 12 ]; do
+    if [ -d "LAB$i" ]; then
+        mv "LAB$i" "LAB0$i"
+    fi
+    i=$((i + 1))
+done
+
+# III. Write the script, convert the uppercase to lowercase, and rename the folders.
+#!/bin/bash
+i=2
+while [ $i -le 12 ]; do
+    old="LAB0$i"
+    new=$(echo "$old" | tr '[:upper:]' '[:lower:]')
+    if [ -d "$old" ]; then
+        mv "$old" "$new"
+    fi
+    i=$((i + 1))
+done
+
+# IV. Write a script to delete all the .swp files in your system or directory.
+#!/bin/bash
+find . -type f -name "*.swp" | while read -r file; do
+    echo "Deleting file: $file"
+    rm -f -- "$file"
+done
+
+# V. Modify the script above to delete the input file name in your system or directory.
+#!/bin/bash
+read -p "Enter the file name to delete: " fname
+
+find . -type f -name "$fname" -print
+read -p "Delete these files? (y/n): " ans
+
+if [ "$ans" = "y" ]; then
+    find . -type f -name "$fname" -delete
+    echo "Deleted."
+else
+    echo "Cancelled."
+fi

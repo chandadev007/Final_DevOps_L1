@@ -1,0 +1,17 @@
+<!-- 1. Write a Shel/l Script to output a specified directory’s size. -->
+
+
+2. Write a Shell Bash Script to evaluate the status of a file/directory.
+3. Write a Shell Bash Script to report server-related information
+4. Write a Shell Bash Script to report if CPU usage exceeds the threshold
+5. Write a Shell Bash Script to check if the disk space crosses the limit
+6. Write a Shell Bash Script to gather information related to the server
+7. Write a Shell Bash Script to backup a local file into a remote server
+8. Write a Shell Bash Script to show hardware information for systems Linux
+9. Write a Shell Bash Script to show the CPU temperature
+10. Write a Shell Bash Script to check if a number input from standard input is odd or even
+11. Write a Shell Bash Script to check if a provided number is Armstrong or not
+12. Write a Shell Bash Script to check if a number is prime or not
+13. Write a Shell Bash Script to convert Decimal Numbers to Binary
+14. Write a Shell Bash Script to Get the location of an IP address.
+15. Write a Shell Bash Script to archive a path into a file and encrypt the file
